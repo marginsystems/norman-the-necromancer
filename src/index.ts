@@ -1,129 +1,30 @@
+import "./style.css";
 import * as sprites from "./sprites.json";
 import { init, updateParticles, updateTweens } from "./engine";
-import { Game, INTRO, PLAYING, SHOPPING, WIN } from "./game";
+import { Game, INTRO, LOSE, PLAYING, SHOPPING, WIN } from "./game";
 import { render, screenToSceneCoords } from "./renderer";
 import { Cast, Resurrect } from "./actions";
 import { angleBetweenPoints } from "./helpers";
 import { Player } from "./objects";
-import { isComplete, isLevelFinished, updateLevel } from "./levels";
+import { isComplete, isLevelFinished, resetLevels, updateLevel } from "./levels";
 import { Studious, Bleed, Bouncing, Tearstone, Ceiling, Drunkard, Salvage, Chilly, Hunter, Knockback, Rain, Seer, Doubleshot, Streak, Weightless, Electrodynamics, Impatience, Giants, Avarice, Hardened, Allegiance } from "./rituals";
 import { buy, enterShop, selectShopIndex, shop } from "./shop";
 import { dust } from "./fx";
-import { BPM, play } from "./sounds";
+import { BPM, play, playWinSfx, toggleMute, useLevelSynths } from "./sounds";
 import { March } from "./behaviours";
+import {
+  closeGuide,
+  initUi,
+  isModalBlocking,
+  openGuide,
+  recordWaveCleared,
+  renderShopOverlay,
+  resetRunStats,
+  showEndScreen,
+  syncHud,
+} from "./owa-ui";
 
-let player = Player();
-player.sprite = sprites.skull;
-let game = new Game(player);
-let paused = false;
-
-const ARROW_UP = 38;
-const ARROW_DOWN = 40;
-const SPACE = 32;
-const ENTER = 13;
-const KEY_P = 80;
-
-const INTRO_DIALOGUE = [
-  "Norman wasn't a particularly popular necromancer...",
-  "         The other villagers hunted him.",
-  "     Sometimes they even finished the job (@)",
-  "  But like any self-respecting necromancer...",
-  "        Norman just brought himself back.",
-];
-
-const OUTRO_DIALOGUE = [
-  "",
-  "It was over.",
-  "Norman was able to study peacefully.",
-  "But he knew that eventually, they'd be back.",
-  "THE END",
-];
-
-onpointerup = () => {
-  if (game.state === INTRO) {
-    play();
-    game.state = PLAYING;
-    game.player.sprite = sprites.norman_arms_down;
-  }
-
-  Cast();
-}
-
-onpointermove = ({ clientX, clientY }) => {
-  let p1 = player.center();
-  let p2 = screenToSceneCoords(clientX, clientY);
-  game.spell.targetAngle = angleBetweenPoints(p1, p2);
-}
-
-onkeydown = ({ which: key }) => {
-  if (game.state === PLAYING) {
-    if (key === SPACE) Resurrect();
-    if (key === KEY_P) paused = !paused;
-  } else if (game.state === SHOPPING) {
-    if (key === ARROW_UP) selectShopIndex(-1);
-    if (key === ARROW_DOWN) selectShopIndex(+1);
-    if (key === ENTER) buy();
-  }
-}
-
-let normanIsBouncing = false;
-
-function update(dt: number) {
-  updateDialogue(dt);
-  render(dt);
-  if (paused) return;
-
-  if (game.state === PLAYING) {
-    updateLevel(dt);
-  }
-
-  if (game.state !== INTRO) {
-    game.update(dt);
-  }
-
-  updateTweens(dt);
-  updateParticles(dt);
-
-
-  if (game.state === PLAYING && isLevelFinished()) {
-    if (isComplete()) {
-      onWin();
-    } else {
-      game.onLevelEnd();
-      enterShop();
-    }
-  }
-
-  if (game.level === 2 && !normanIsBouncing) {
-    game.player.addBehaviour(new March(game.player, 0));
-    game.player.updateClock = 100;
-    game.player.updateSpeed = 60_000 / BPM * 2;
-    normanIsBouncing = true;
-  }
-}
-
-function onWin() {
-  game.state = WIN;
-  game.dialogue = OUTRO_DIALOGUE;
-}
-
-let dialogueTimer = 0;
-
-function updateDialogue(dt: number) {
-  if ((dialogueTimer += dt) > 4000) {
-    game.dialogue.shift()
-    dialogueTimer = 0;
-
-    // If the player watched the whole dialogue, remind them to click to start
-    if (game.state === INTRO && game.dialogue.length === 0) {
-      game.dialogue.push("                (Click to begin)");
-    }
-  }
-}
-
-game.addRitual(Streak);
-
-shop.rituals = [
+const ALL_RITUALS = [
   Bouncing,
   Ceiling,
   Rain,
@@ -146,7 +47,196 @@ shop.rituals = [
   Allegiance,
 ];
 
-game.dialogue = INTRO_DIALOGUE;
+let player = Player();
+player.sprite = sprites.skull;
+let game = new Game(player);
+let paused = false;
+let normanIsBouncing = false;
+let lastHudSync = 0;
+
+function isUiTarget(e: Event): boolean {
+  const t = e.target as HTMLElement | null;
+  if (!t || !t.closest) return false;
+  return Boolean(t.closest(".nm-backdrop, .nm-hud, .nm-bottom-bar"));
+}
+
+function startGameFromIntro() {
+  if (game.state !== INTRO) return;
+  play();
+  game.dialogue = [];
+  game.state = PLAYING;
+  game.player.sprite = sprites.norman_arms_down;
+  syncHud();
+}
+
+function restartRun() {
+  paused = false;
+  normanIsBouncing = false;
+  resetLevels();
+  player = Player();
+  player.sprite = sprites.norman_arms_down;
+  game = new Game(player);
+  game.addRitual(Streak);
+  shop.rituals = [...ALL_RITUALS];
+  shop.selectedIndex = 0;
+  game.state = PLAYING;
+  game.dialogue = [];
+  resetRunStats();
+  play();
+  useLevelSynths();
+  syncHud();
+}
+
+window.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+});
+
+window.addEventListener("pointerup", (e) => {
+  if (isUiTarget(e) || isModalBlocking()) return;
+  if (game.state === PLAYING) {
+    if (paused) return;
+    if (e.button === 2) {
+      Resurrect();
+      syncHud();
+    } else if (e.button === 0) {
+      Cast();
+    }
+  }
+});
+
+window.addEventListener("pointermove", (e) => {
+  let p1 = player.center();
+  let p2 = screenToSceneCoords(e.clientX, e.clientY);
+  game.spell.targetAngle = angleBetweenPoints(p1, p2);
+});
+
+window.addEventListener("keydown", (e) => {
+  const code = e.code;
+
+  if (code === "KeyM") {
+    toggleMute();
+    syncHud();
+    return;
+  }
+  if (code === "KeyH") {
+    if (isModalBlocking() && game.state !== INTRO && game.state !== LOSE && game.state !== WIN) closeGuide();
+    else if (game.state === PLAYING || game.state === SHOPPING || game.state === INTRO) openGuide();
+    return;
+  }
+  if (code === "Escape") {
+    closeGuide();
+    return;
+  }
+
+  if (game.state === INTRO) {
+    if ((code === "Enter" || code === "Space") && !document.querySelector(".nm-backdrop:not([hidden])#nm-guide")) {
+      e.preventDefault();
+      startGameFromIntro();
+    }
+    return;
+  }
+
+  if (game.state === LOSE || game.state === WIN) {
+    if (code === "Enter" || code === "Space") {
+      e.preventDefault();
+      restartRun();
+    }
+    return;
+  }
+
+  if (isModalBlocking()) return;
+
+  if (game.state === PLAYING) {
+    if (code === "Space") {
+      e.preventDefault();
+      if (!paused) {
+        Resurrect();
+        syncHud();
+      }
+    }
+    if (code === "KeyP") {
+      paused = !paused;
+      syncHud();
+    }
+  } else if (game.state === SHOPPING) {
+    if (code === "ArrowUp" || code === "KeyW") {
+      e.preventDefault();
+      selectShopIndex(-1);
+      renderShopOverlay();
+    }
+    if (code === "ArrowDown" || code === "KeyS") {
+      e.preventDefault();
+      selectShopIndex(+1);
+      renderShopOverlay();
+    }
+    if (code === "Enter" || code === "Space") {
+      e.preventDefault();
+      buy();
+    }
+  }
+});
+
+function update(dt: number) {
+  render(dt);
+
+  const now = performance.now();
+  if (now - lastHudSync > 200) {
+    lastHudSync = now;
+    syncHud();
+  }
+
+  if (paused || isModalBlocking()) return;
+
+  if (game.state === PLAYING) {
+    updateLevel(dt);
+  }
+
+  if (game.state === PLAYING || game.state === SHOPPING) {
+    game.update(dt);
+  }
+
+  updateTweens(dt);
+  updateParticles(dt);
+
+  if (game.state === PLAYING && isLevelFinished()) {
+    recordWaveCleared(game.level);
+    if (isComplete()) {
+      onWin();
+    } else {
+      game.onLevelEnd();
+      enterShop();
+    }
+  }
+
+  if (game.level === 2 && !normanIsBouncing) {
+    game.player.addBehaviour(new March(game.player, 0));
+    game.player.updateClock = 100;
+    game.player.updateSpeed = (60_000 / BPM) * 2;
+    normanIsBouncing = true;
+  }
+}
+
+function onWin() {
+  game.state = WIN;
+  playWinSfx();
+  showEndScreen(true);
+}
+
+game.addRitual(Streak);
+shop.rituals = [...ALL_RITUALS];
+
+initUi({
+  onStartGame: startGameFromIntro,
+  onRestartRun: restartRun,
+  onResurrect: () => {
+    if (game.state === PLAYING && !paused) Resurrect();
+  },
+  onTogglePause: () => {
+    paused = !paused;
+    return paused;
+  },
+  isPaused: () => paused,
+});
 
 init(game.stage.width, game.stage.height, update);
 dust().burst(200);

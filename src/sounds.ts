@@ -1,67 +1,16 @@
 import { randomElement } from "./helpers";
 
 function freq(step: number): number {
-  // fn = f0 * a^n where:
-  // f0 = the frequency of one fixed note which must be defined. A common choice is setting the A above middle C (A4) at f0 = 440 Hz. 
-  // n = the number of half steps away from the fixed note you are. If you are at a higher note, n is positive. If you are on a lower note, n is negative.
-  // fn = the frequency of the note n half steps away.
-  // a = (2)1/12 = the twelth root of 2 = the number which when multiplied by itself 12 times equals 2 = 1.059463094359...
-  return 440 * Math.pow(Math.pow(2, 1/12), step);
+  return 440 * Math.pow(Math.pow(2, 1 / 12), step);
 }
 
-let ctx = new AudioContext();
-
-// Rest
 const __ = -24000;
+const W = 1, H = 2, Q = 4, E = 8;
+const A3 = -12, B3 = -10, C3 = -9, D3 = -7, E3 = -5, F3 = -4;
+const Ab4 = -1, A4 = 0, B4 = 2, C4 = 3, D4 = 5, E4 = 7, F4 = 8;
+const Ab5 = 11, A5 = 12;
 
-// Note lengths
-const W = 1; // Whole
-const H = 2; // Half
-const Q = 4; // Quarter
-const E = 8; // Eighth
-const S = 16; // Sixteenth
-
-// Notes
-const A3 = -12;
-const Bb3 = -11;
-const B3 = -10;
-const C3 = -9;
-const Db3 = -8;
-const D3 = -7;
-const Eb3 = -6;
-const E3 = -5;
-const F3 = -4;
-const Gb3 = -3;
-const G3 = -2;
-const Ab4 = -1;
-const A4 = 0;
-const Bb4 = 1;
-const B4 = 2;
-const C4 = 3;
-const Db4 = 4;
-const D4 = 5;
-const Eb4 = 6;
-const E4 = 7;
-const F4 = 8;
-const Gb4 = 9;
-const G4 = 10;
-const Ab5 = 11;
-const A5 = 12;
-const Bb5 = 13;
-const B5 = 14;
-const C5 = 15;
-const Db5 = 16;
-const D5 = 17;
-const Eb5 = 18;
-const E5 = 19;
-const F5 = 20;
-const Gb5 = 21;
-const G5 = 22;
-
-// Waves
 const ORGAN = [-0.8, 1, 0.8, 0.8, -0.8, -0.8, -1];
-
-// Tempo
 export const BPM = 240;
 
 const A_HARMONIC_MINOR = [
@@ -69,77 +18,168 @@ const A_HARMONIC_MINOR = [
   A4, B4, C4, D4, F4, E4, Ab5, A5,
 ];
 
-let masterGain = new GainNode(ctx, { gain: 0 });
-masterGain.connect(ctx.destination);
+let ctx: AudioContext | null = null;
+let masterGain: GainNode | null = null;
+let masterVol = 0.78;
+let muted = false;
+let musicStarted = false;
 
-function createReverb(duration = 3, decay = 2) {
-  let convolver = new ConvolverNode(ctx, {});
-
-  let rate = ctx.sampleRate;
-  let length = rate * duration;
-  let impulse = ctx.createBuffer(2, length, rate);
-  let left = impulse.getChannelData(0)
-  let right = impulse.getChannelData(1)
-
-  for (let i = 0; i < length; i++) {
-    left[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
-    right[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+try {
+  const raw = String(window.name || "");
+  const m = raw.match(/owa:v=([0-9.]+)(?::([01]))?/);
+  if (m) {
+    const v = parseFloat(m[1]);
+    if (Number.isFinite(v)) masterVol = Math.max(0, Math.min(1, v));
+    if (m[2] === "1") muted = true;
   }
+} catch (_) {}
 
-  convolver.buffer = impulse;
-
-  return convolver;
+function syncMasterGain(rampSec = 0.04) {
+  if (!ctx || !masterGain) return;
+  const target = muted ? 0 : masterVol * 0.55;
+  try {
+    masterGain.gain.cancelScheduledValues(ctx.currentTime);
+    masterGain.gain.setTargetAtTime(target, ctx.currentTime, Math.max(0.015, rampSec));
+  } catch (_) {
+    masterGain.gain.value = target;
+  }
 }
 
+export function setMasterAudio(vol: number, isMuted: boolean) {
+  if (Number.isFinite(vol)) masterVol = Math.max(0, Math.min(1, vol));
+  muted = Boolean(isMuted);
+  syncMasterGain(0.03);
+  (window as any).__NM_SYNC_HUD?.();
+}
+
+export function toggleMute(): boolean {
+  muted = !muted;
+  if (!muted && masterVol <= 0.01) masterVol = 0.78;
+  syncMasterGain(0.03);
+  (window as any).__NM_SYNC_HUD?.();
+  return !muted;
+}
+
+export function isAudioActive(): boolean {
+  return !muted && masterVol > 0.005;
+}
+
+window.addEventListener("message", (ev) => {
+  const d = ev?.data;
+  if (!d || typeof d !== "object") return;
+  if (d.owa === "volume") {
+    setMasterAudio(typeof d.volume === "number" ? d.volume : masterVol, Boolean(d.muted));
+  }
+});
+
 interface Synth {
-  volume: GainNode,
+  volume: GainNode;
   gain: GainNode;
   osc: OscillatorNode;
   filter: BiquadFilterNode;
+  started: boolean;
   play(time: number, frequency: number, duration: number): void;
   start(): void;
   enter(): void;
   exit(): void;
 }
 
-function Synth(): Synth {
-  let volume = new GainNode(ctx, { gain: 1 });
-  volume.connect(masterGain);
-  let gain = new GainNode(ctx, { gain: 0 });
+export const synths = {
+  kick: {
+    enter() {
+      _synths?.kick.enter();
+    },
+    exit() {
+      _synths?.kick.exit();
+    },
+  },
+};
+
+let _synths: {
+  kick: Synth;
+  ambientOrgan: Synth;
+  bass: Synth;
+  kingsOrgan1: Synth;
+  kingsOrgan2: Synth;
+  kingsBass: Synth;
+} | null = null;
+
+function ensureCtx(): AudioContext | null {
+  if (ctx) {
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    return ctx;
+  }
+  try {
+    const AC = window.AudioContext || (window as any).webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+    masterGain = ctx.createGain();
+    masterGain.gain.value = muted ? 0 : masterVol * 0.55;
+    masterGain.connect(ctx.destination);
+    return ctx;
+  } catch (_) {
+    return null;
+  }
+}
+
+function createReverb(ac: AudioContext, duration = 2.5, decay = 2) {
+  const convolver = ac.createConvolver();
+  const rate = ac.sampleRate;
+  const length = Math.floor(rate * duration);
+  const impulse = ac.createBuffer(2, length, rate);
+  const left = impulse.getChannelData(0);
+  const right = impulse.getChannelData(1);
+  for (let i = 0; i < length; i++) {
+    left[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+    right[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+  }
+  convolver.buffer = impulse;
+  return convolver;
+}
+
+function makeSynth(ac: AudioContext): Synth {
+  const volume = ac.createGain();
+  volume.gain.value = 0;
+  volume.connect(masterGain!);
+  const gain = ac.createGain();
+  gain.gain.value = 0;
   gain.connect(volume);
-  let filter = new BiquadFilterNode(ctx, {
-    type: "lowpass",
-    frequency: 500,
-  });
+  const filter = ac.createBiquadFilter();
+  filter.type = "lowpass";
+  filter.frequency.value = 500;
   filter.connect(gain);
-  let osc = new OscillatorNode(ctx);
+  const osc = ac.createOscillator();
   osc.connect(filter);
   return {
     gain,
     osc,
     filter,
     volume,
+    started: false,
     play(time, frequency) {
-      gain.gain.setValueAtTime(0.2, time);
+      gain.gain.setValueAtTime(0.18, time);
       osc.frequency.setValueAtTime(frequency, time);
     },
     start() {
-      this.osc.start();
+      if (!this.started) {
+        this.started = true;
+        this.osc.start();
+      }
       this.enter();
     },
     enter() {
-      volume.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 1);
+      volume.gain.linearRampToValueAtTime(0.45, ac.currentTime + 0.8);
     },
     exit() {
-      volume.gain.linearRampToValueAtTime(0, ctx.currentTime + 1);
+      volume.gain.linearRampToValueAtTime(0, ac.currentTime + 0.8);
     },
   };
 }
 
-function Organ(duration = 1, decay = 1): Synth {
-  let synth = Synth();
-  synth.osc.setPeriodicWave(ctx.createPeriodicWave(ORGAN, ORGAN));
-  let reverb = createReverb(duration, decay);
+function makeOrgan(ac: AudioContext, duration = 1, decay = 1): Synth {
+  const synth = makeSynth(ac);
+  synth.osc.setPeriodicWave(ac.createPeriodicWave(ORGAN, ORGAN));
+  const reverb = createReverb(ac, duration, decay);
   reverb.connect(synth.gain);
   synth.filter.connect(reverb);
   synth.filter.type = "highpass";
@@ -147,14 +187,14 @@ function Organ(duration = 1, decay = 1): Synth {
   return synth;
 }
 
-function Kick(): Synth {
-  let synth = Synth();
+function makeKick(ac: AudioContext): Synth {
+  const synth = makeSynth(ac);
   synth.filter.type = "lowpass";
   synth.filter.frequency.value = 80;
   synth.osc.frequency.value = 150;
-  synth.play = time => {
+  synth.play = (time) => {
     synth.osc.frequency.setValueAtTime(150, time);
-    synth.gain.gain.setValueAtTime(1, time);
+    synth.gain.gain.setValueAtTime(0.9, time);
     synth.filter.frequency.setValueAtTime(80, time);
     synth.osc.frequency.exponentialRampToValueAtTime(0.001, time + 0.5);
     synth.gain.gain.exponentialRampToValueAtTime(0.001, time + 0.5);
@@ -163,56 +203,44 @@ function Kick(): Synth {
   return synth;
 }
 
-function Lead(): Synth {
-  let synth = Synth();
-  let convolver = createReverb(3, 1);
+function makeLead(ac: AudioContext): Synth {
+  const synth = makeSynth(ac);
+  const convolver = createReverb(ac, 2.2, 1.2);
   convolver.connect(synth.gain);
   synth.filter.connect(convolver);
   synth.osc.type = "sawtooth";
   synth.play = (time, frequency) => {
     synth.osc.frequency.setValueAtTime(frequency, time);
-    synth.gain.gain.setValueAtTime(0.25, time);
+    synth.gain.gain.setValueAtTime(0.22, time);
     synth.gain.gain.setTargetAtTime(0, time + 0.05, 0.2);
   };
   return synth;
 }
 
-function sequence(pattern: number[], retune: number = 0, synth: Synth) {
-  let time = ctx.currentTime;
-
+function sequence(ac: AudioContext, pattern: number[], retune: number, synth: Synth) {
+  let time = ac.currentTime + 0.05;
   function loop() {
-    let looper = new OscillatorNode(ctx);
+    const looper = ac.createOscillator();
     looper.start(time);
     for (let i = 0; i < pattern.length; i += 2) {
-      let note = pattern[i];
-      let hold = 60 / BPM * 1 / (pattern[i + 1] / 4);
-      let hz = freq(note + retune);
-      synth.play(time, hz, hold);
+      const note = pattern[i];
+      const hold = (60 / BPM) * (1 / (pattern[i + 1] / 4));
+      synth.play(time, freq(note + retune), hold);
       time += hold;
     }
     looper.stop(time);
-    looper.onended = () => {
-      loop();
-    }
+    looper.onended = () => loop();
   }
-
   loop();
 }
 
-let init = false;
-
-function createPattern(
-  beats = 4,
-  lengths = [W, H, Q, E],
-  notes = A_HARMONIC_MINOR,
-) {
+function createPattern(beats = 4, lengths = [W, H, Q, E], notes = A_HARMONIC_MINOR) {
   let time = beats;
-  let pattern = [];
-
+  const pattern: number[] = [];
   while (time > 0) {
-    let length = randomElement(lengths);
-    let note = randomElement(notes);
-    let duration = 1 / length;
+    const length = randomElement(lengths);
+    const note = randomElement(notes);
+    const duration = 1 / length;
     if (time - duration < 0) continue;
     time -= duration;
     pattern.push(note, length);
@@ -220,70 +248,114 @@ function createPattern(
   return pattern;
 }
 
-// prettier-ignore
-const BASS_MELODY = [2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,12,4,-4,8,2,8,-1,4,-9,8,-7,4,-10,4,-7,4,7,4,-1,4,-7,4,-4,8,-5,8,2,4,-5,8,-4,4,-12,4,-1,4,2,4,2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,2,4,5,8,-12,8,-1,4,-12,4,-10,8,-4,4,-4,8,0,4,2,4,-9,4,12,4,12,8,12,8,0,8,12,4,3,8,5,4,-12,4,-12,4,-5,8,-5,8,-12,8,-5,4,0,4,-5,4,-5,8,-5,4,-12,4,-12,4,-12,8,0,8,0,8,0,4,-5,8,-12,8,0,8,-12,4,0,8,-5,4,0,4,-12,8];
-
 function createBassline() {
-  let a = createPattern(4, [E, Q], [A_HARMONIC_MINOR, A3, A3, A3, A3, A3].flat());
-  let b = createPattern(4, [E, Q], A_HARMONIC_MINOR);
+  const a = createPattern(4, [E, Q], [A_HARMONIC_MINOR, A3, A3, A3, A3, A3].flat());
+  const b = createPattern(4, [E, Q], A_HARMONIC_MINOR);
   return [a, a, a, b].flat();
-  //return BASS_MELODY;
 }
 
-export let synths = {
-  kick: Kick(),
-  ambientOrgan: Organ(6, 1),
-  bass: Lead(),
-  kingsOrgan1: Organ(3, 0.25),
-  kingsOrgan2: Organ(3, 1),
-  kingsBass: Organ(),
-};
-
 export function play() {
-  if (init) return;
-  init = true;
-
-  let kingsBass = [
-    A4, W / 2,
-    B4, W / 2,
-    C4, W / 2,
-    B4, W / 2,
-  ];
-
-  sequence([A4, H, __, H], -36, synths.kick);
-  sequence([A4, E, A3, E], -36, synths.ambientOrgan);
-  sequence(createBassline(), -24, synths.bass);
-
-  {
-    // King's Theme
-    let p1 = [A4, H, B4, H, C4, H, B4, H];
-    let p2 = [A4, H, B4, H, C4, H, D4, H];
-    let p = [p1, p1, p1, p2].flat();
-    sequence(p, 0, synths.kingsOrgan1);
-    sequence(p, -12, synths.kingsOrgan2);
-    sequence(kingsBass, -36, synths.kingsBass);
+  const ac = ensureCtx();
+  if (!ac || !masterGain) return;
+  if (musicStarted) {
+    useLevelSynths();
+    return;
   }
+  musicStarted = true;
 
-  let t = ctx.currentTime;
-  masterGain.gain.linearRampToValueAtTime(0.5, t + 5);
+  _synths = {
+    kick: makeKick(ac),
+    ambientOrgan: makeOrgan(ac, 4, 1.2),
+    bass: makeLead(ac),
+    kingsOrgan1: makeOrgan(ac, 2.2, 0.35),
+    kingsOrgan2: makeOrgan(ac, 2.5, 1),
+    kingsBass: makeOrgan(ac, 1.2, 1),
+  };
+
+  const kingsBass = [A4, W / 2, B4, W / 2, C4, W / 2, B4, W / 2];
+  sequence(ac, [A4, H, __, H], -36, _synths.kick);
+  sequence(ac, [A4, E, A3, E], -36, _synths.ambientOrgan);
+  sequence(ac, createBassline(), -24, _synths.bass);
+
+  const p1 = [A4, H, B4, H, C4, H, B4, H];
+  const p2 = [A4, H, B4, H, C4, H, D4, H];
+  const p = [p1, p1, p1, p2].flat();
+  sequence(ac, p, 0, _synths.kingsOrgan1);
+  sequence(ac, p, -12, _synths.kingsOrgan2);
+  sequence(ac, kingsBass, -36, _synths.kingsBass);
+
+  syncMasterGain(1.5);
   useLevelSynths();
 }
 
-let normalLevelSynths: Synth[] = [synths.kick, synths.bass];
-let bossLevelSynths: Synth[] = [synths.kingsBass, synths.kingsOrgan1, synths.kingsOrgan2];
-
 export function useShopSynths() {
-  synths.kick.exit();
+  if (!_synths) return;
+  _synths.kick.exit();
 }
 
 export function useLevelSynths() {
-  if (game.level === 0) synths.ambientOrgan.start();
-  if (game.level === 1) synths.bass.start();
-  if (game.level === 2) synths.kick.start();
-  if (game.level === 9) {
-    for (let synth of normalLevelSynths) synth.exit()
-    for (let synth of bossLevelSynths) synth.start()
+  if (!_synths) return;
+  const normal = [_synths.kick, _synths.bass];
+  const boss = [_synths.kingsBass, _synths.kingsOrgan1, _synths.kingsOrgan2];
+  if (game.level === 0) _synths.ambientOrgan.start();
+  if (game.level === 1) _synths.bass.start();
+  if (game.level === 2) _synths.kick.start();
+  if (game.level >= 9) {
+    for (const s of normal) s.exit();
+    for (const s of boss) s.start();
   } else {
-    for (let synth of normalLevelSynths) synth.enter();
+    for (const s of boss) if (s.started) s.exit();
+    for (const s of normal) if (s.started) s.enter();
   }
+}
+
+// Crisp gothic procedural SFX routed through masterGain
+function toneBurst(f0: number, f1: number, dur: number, vol: number, type: OscillatorType = "triangle", delay = 0) {
+  if (muted || masterVol <= 0.005) return;
+  const ac = ensureCtx();
+  if (!ac || !masterGain) return;
+  const now = ac.currentTime + delay;
+  const osc = ac.createOscillator();
+  const g = ac.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(f0, now);
+  osc.frequency.exponentialRampToValueAtTime(Math.max(20, f1), now + dur);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(vol, now + 0.012);
+  g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+  osc.connect(g);
+  g.connect(masterGain);
+  osc.start(now);
+  osc.stop(now + dur + 0.02);
+}
+
+export function playCastSfx() {
+  toneBurst(420, 175, 0.14, 0.24, "triangle");
+  toneBurst(840, 320, 0.08, 0.1, "sine");
+}
+
+export function playHitSfx() {
+  toneBurst(240, 82, 0.11, 0.22, "sawtooth");
+}
+
+export function playResurrectSfx() {
+  toneBurst(220, 330, 0.26, 0.24, "triangle", 0);
+  toneBurst(330, 440, 0.28, 0.2, "triangle", 0.07);
+  toneBurst(440, 659.25, 0.34, 0.2, "sine", 0.14);
+}
+
+export function playBuySfx() {
+  toneBurst(523.25, 659.25, 0.15, 0.22, "triangle", 0);
+  toneBurst(783.99, 1046.5, 0.22, 0.2, "triangle", 0.08);
+}
+
+export function playHurtSfx() {
+  toneBurst(150, 52, 0.24, 0.32, "sawtooth");
+}
+
+export function playWinSfx() {
+  toneBurst(330, 330, 0.25, 0.22, "triangle", 0);
+  toneBurst(440, 440, 0.25, 0.22, "triangle", 0.1);
+  toneBurst(554.37, 554.37, 0.28, 0.22, "triangle", 0.2);
+  toneBurst(659.25, 880, 0.48, 0.24, "triangle", 0.3);
 }

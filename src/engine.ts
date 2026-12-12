@@ -125,9 +125,9 @@ export function write(text: string, x: number = textX, y: number = textY) {
 
 function resize() {
   let { width: w, height: h } = canvas;
-  let scale = Math.min(innerWidth / w, innerHeight / h, 3);
-  canvas.style.width = canvas.width * scale + "px";
-  canvas.style.height = canvas.height * scale + "px";
+  let scale = Math.min((innerWidth - 12) / w, (innerHeight - 12) / h, 6);
+  canvas.style.width = Math.max(w, Math.floor(canvas.width * scale)) + "px";
+  canvas.style.height = Math.max(h, Math.floor(canvas.height * scale)) + "px";
   ctx.imageSmoothingEnabled = false;
 }
 
@@ -136,10 +136,11 @@ export function init(width: number, height: number, update: (dt: number) => void
   canvas.height = height;
   (onresize = resize)();
 
-  let t0 = 0;
-  (function loop(t1 = 0) {
+  let t0 = performance.now();
+  (function loop(t1 = performance.now()) {
     requestAnimationFrame(loop);
-    update(t1 - t0);
+    const dt = Math.min(50, Math.max(0, t1 - t0));
+    update(dt);
     t0 = t1;
   })();
   onfocus = () => t0 = performance.now();

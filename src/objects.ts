@@ -1,7 +1,8 @@
 import * as sprites from "./sprites.json";
 import * as fx from "./fx";
 import * as sfx from "./sounds";
-import { Behaviour, GameObject } from "./game";
+import { Behaviour, GameObject, LOSE } from "./game";
+import { showEndScreen } from "./owa-ui";
 import { CORPSE, LIVING, SPELL, MOBILE, PLAYER, UNDEAD } from "./tags";
 import { DEG_180, DEG_90, randomElement, randomFloat, randomInt } from "./helpers";
 import { March, Attack, Damaging, Bleeding, Enraged, Summon, Invulnerable, DespawnTimer } from "./behaviours";
@@ -28,7 +29,10 @@ export function Player() {
     Damage(player, unit.hp);
     Die(unit);
   };
-  player.onDeath = () => window.location = window.location;
+  player.onDeath = () => {
+    game.state = LOSE;
+    showEndScreen(false);
+  };
   return player;
 }
 

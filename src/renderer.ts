@@ -1,6 +1,6 @@
 import * as sprites from "./sprites.json";
 import { canvas, clear, ctx, drawNineSlice, drawSceneSprite, drawSprite, particleEmitters, Sprite, write } from "./engine";
-import { clamp, Point, randomInt } from "./helpers";
+import { clamp, Point, randomInt, vectorFromAngle } from "./helpers";
 import { INTRO, PLAYING, SHOPPING } from "./game";
 import { shop } from "./shop";
 import { Frozen } from "./behaviours";
@@ -39,10 +39,6 @@ export function render(dt: number) {
   ctx.restore();
 
   drawHud();
-
-  if (game.state === SHOPPING) {
-    drawShop();
-  }
 }
 
 function drawShop() {
@@ -65,36 +61,23 @@ function drawHud() {
 
   if (game.state === INTRO) return;
 
-  drawSprite(sprites.norman_icon, 0, 0);
+  drawSprite(sprites.norman_icon, 2, 2);
 
   for (let i = 0; i < game.player.maxHp; i++) {
     let sprite = i < game.player.hp ? sprites.health_orb : sprites.health_orb_empty;
-    drawSprite(sprite, 11 + i * 4, 0);
+    drawSprite(sprite, 13 + i * 4, 2);
   }
 
   for (let i = 0; i < game.spell.maxCasts; i++) {
     let sprite = i < game.spell.casts ? sprites.cast_orb : sprites.cast_orb_empty;
-    drawSprite(sprite, 11 + i * 4, 6);
+    drawSprite(sprite, 13 + i * 4, 8);
   }
 
   let souls = game.souls | 0;
   if (souls) {
     let multiplier = game.getStreakMultiplier();
-    let bonus = multiplier ? `(+${multiplier * 100 + "%"})` : "";
-    write(`${ICON_SOULS}${souls} ${bonus}`, canvas.width / 2 - 30, 0);
-  }
-
-  write(`${game.level+1}-10`, canvas.width - 30, 2);
-
-  if (game.state === PLAYING) {
-    let x = 150;
-    let y = canvas.height - 12;
-    let progress = clamp(game.ability.timer / game.ability.cooldown, 0, 1);
-    drawNineSlice(sprites.pink_frame, x, y, 52 * (1 - progress) | 0, 10);
-    write("Resurrect", x + 10, y + 2);
-    if (progress === 1) write(" (Space)");
-    else write(" (" + (((1 - progress) * game.ability.cooldown) / 1000 | 0) + "s)");
-    drawSprite(sprites.skull, x + 1, y + 1);
+    let bonus = multiplier ? `(+${Math.round(multiplier * 100)}%)` : "";
+    write(`${ICON_SOULS}${souls} ${bonus}`, canvas.width / 2 - 24, 2);
   }
 }
 
@@ -153,6 +136,22 @@ function drawReticle() {
   let { x, y } = game.getCastingPoint();
   let sprite = sprites.reticle;
   drawSceneSprite(sprite, x - sprite[2] / 2, y - sprite[3] / 2);
+
+  // Subtle parabolic trajectory pips for crisp aiming
+  const [vxDir, vyDir] = vectorFromAngle(game.spell.targetAngle);
+  const vx = vxDir * game.spell.basePower;
+  const vy = vyDir * game.spell.basePower;
+  const gAcc = 100;
+  ctx.save();
+  for (let step = 1; step <= 5; step++) {
+    const t = step * 0.14;
+    const px = x + vx * t;
+    const py = y + vy * t - 0.5 * gAcc * t * t;
+    if (py < 0) break;
+    ctx.fillStyle = `rgba(100, 232, 154, ${(0.72 - step * 0.11).toFixed(2)})`;
+    ctx.fillRect((px | 0), (-py | 0) - 1, 2, 2);
+  }
+  ctx.restore();
 }
 
 function drawParticles() {

@@ -3,7 +3,9 @@ import * as fx from "./fx";
 import { Damage, Death, GameObject } from "./game";
 import { clamp, randomFloat, randomInt, vectorFromAngle } from "./helpers";
 import { Corpse, Spell, Skeleton } from "./objects";
-import { CORPSE, MOBILE } from "./tags";
+import { CORPSE, LIVING, MOBILE, PLAYER } from "./tags";
+import { playCastSfx, playHitSfx, playHurtSfx, playResurrectSfx } from "./sounds";
+import { recordKill, recordResurrect } from "./owa-ui";
 
 export function Damage(
   object: GameObject,
@@ -12,6 +14,10 @@ export function Damage(
 ) {
   let damage: Damage = { amount, dealer };
   object.onDamage(damage);
+  if (damage.amount > 0) {
+    if (object.is(PLAYER)) playHurtSfx();
+    else if (object.is(LIVING)) playHitSfx();
+  }
   object.hp = clamp(object.hp - damage.amount, 0, object.maxHp);
   if (!object.hp) Die(object, dealer);
 }
@@ -41,6 +47,7 @@ export function Die(object: GameObject, killer?: GameObject) {
     }
 
     game.addSouls(death.souls);
+    if (object.is(LIVING)) recordKill(death.souls || object.maxHp || 5);
   }
 
   object.onDeath(death);
@@ -56,10 +63,11 @@ export function Cast() {
 
   if (spell.casts === 0) return;
   spell.casts--;
+  playCastSfx();
 
   player.sprite = sprites.norman_arms_up;
   clearTimeout(castAnimationTimeout);
-  castAnimationTimeout = setTimeout(() => player.sprite = sprites.norman_arms_down, 500);
+  castAnimationTimeout = window.setTimeout(() => player.sprite = sprites.norman_arms_down, 500);
 
   let power = spell.basePower;
   let targetAngle = spell.targetAngle - (spell.shotsPerRound * spell.shotOffsetAngle / 2);
@@ -92,6 +100,10 @@ export function Resurrect() {
   }
 
   let corpses = game.objects.filter(object => object.is(CORPSE));
+  if (corpses.length > 0) {
+    playResurrectSfx();
+    recordResurrect(corpses.length);
+  }
 
   for (let corpse of corpses) {
     game.despawn(corpse);

@@ -60,7 +60,7 @@ const DELAYS: Record<string | number, () => number> = {
   [MOB]: () => -randomInt(500),
 };
 
-const LEVELS = [
+const INITIAL_LEVELS = [
   // Level 1
   4, VILLAGER, END_OF_WAVE,
   4, VILLAGER, END_OF_WAVE,
@@ -125,8 +125,15 @@ const LEVELS = [
   1, THE_KING, END_OF_LEVEL,
 ];
 
+let LEVELS = [...INITIAL_LEVELS];
 let timer = 0;
 let cursor = 0;
+
+export function resetLevels() {
+  LEVELS = [...INITIAL_LEVELS];
+  timer = 0;
+  cursor = 0;
+}
 
 export function isLevelFinished() {
   return LEVELS[cursor] === END_OF_LEVEL && isCleared();

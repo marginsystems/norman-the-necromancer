@@ -3,6 +3,7 @@ import { PLAYING, RARE, Ritual, ShopItem, SHOPPING } from "./game";
 import { clamp, randomInt, removeFromArray, shuffled } from "./helpers";
 import { nextLevel } from "./levels";
 import { useLevelSynths, useShopSynths } from "./sounds";
+import { recordRitualBought, renderShopOverlay, syncHud } from "./owa-ui";
 
 export interface Shop {
   rituals: Ritual[];
@@ -19,10 +20,15 @@ export let shop: Shop = {
 export function buy() {
   let item = shop.items[shop.selectedIndex];
   if (item && item.cost <= game.souls) {
+    const cost = item.cost;
+    const isContinue = item.name === "Continue";
     game.souls -= item.cost;
     removeFromArray(shop.items, item);
     item.purchase();
-    selectShopIndex(shop.selectedIndex);
+    selectShopIndex(0);
+    if (!isContinue) recordRitualBought(cost);
+    renderShopOverlay();
+    syncHud();
   }
 }
 
@@ -33,14 +39,19 @@ export function selectShopIndex(step: number) {
 export function enterShop() {
   game.state = SHOPPING;
   restockShop();
+  shop.selectedIndex = 0;
   game.onShopEnter();
   useShopSynths();
+  renderShopOverlay();
+  syncHud();
 }
 
 export function exitShop() {
   game.state = PLAYING;
   nextLevel();
   useLevelSynths();
+  renderShopOverlay();
+  syncHud();
 }
 
 export function restockShop() {
