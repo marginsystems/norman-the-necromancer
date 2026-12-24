@@ -1,6 +1,6 @@
 import "./style.css";
 import * as sprites from "./sprites.json";
-import { init, updateParticles, updateTweens } from "./engine";
+import { clearEffects, init, updateParticles, updateTweens } from "./engine";
 import { Game, INTRO, LOSE, PLAYING, SHOPPING, WIN } from "./game";
 import { render, screenToSceneCoords } from "./renderer";
 import { Cast, Resurrect } from "./actions";
@@ -13,12 +13,13 @@ import { dust } from "./fx";
 import { BPM, play, playWinSfx, toggleMute, useLevelSynths } from "./sounds";
 import { March } from "./behaviours";
 import {
+  acceptsInput,
   closeGuide,
+  highlightShop,
   initUi,
   isModalBlocking,
   openGuide,
   recordWaveCleared,
-  renderShopOverlay,
   resetRunStats,
   showEndScreen,
   syncHud,
@@ -73,9 +74,11 @@ function restartRun() {
   paused = false;
   normanIsBouncing = false;
   resetLevels();
+  clearEffects();
   player = Player();
   player.sprite = sprites.norman_arms_down;
   game = new Game(player);
+  dust().burst(200);
   game.addRitual(Streak);
   shop.rituals = [...ALL_RITUALS];
   shop.selectedIndex = 0;
@@ -99,15 +102,23 @@ window.addEventListener("pointerup", (e) => {
       Resurrect();
       syncHud();
     } else if (e.button === 0) {
+      aimAt(e);
       Cast();
     }
   }
 });
 
-window.addEventListener("pointermove", (e) => {
+function aimAt(e: PointerEvent) {
   let p1 = player.center();
   let p2 = screenToSceneCoords(e.clientX, e.clientY);
   game.spell.targetAngle = angleBetweenPoints(p1, p2);
+}
+
+window.addEventListener("pointermove", aimAt);
+
+// A finger that taps never moves first: without this the skull goes where the last tap aimed.
+window.addEventListener("pointerdown", (e) => {
+  if (!isUiTarget(e)) aimAt(e);
 });
 
 window.addEventListener("keydown", (e) => {
@@ -139,7 +150,7 @@ window.addEventListener("keydown", (e) => {
   if (game.state === LOSE || game.state === WIN) {
     if (code === "Enter" || code === "Space") {
       e.preventDefault();
-      restartRun();
+      if (!e.repeat && acceptsInput()) restartRun();
     }
     return;
   }
@@ -162,16 +173,16 @@ window.addEventListener("keydown", (e) => {
     if (code === "ArrowUp" || code === "KeyW") {
       e.preventDefault();
       selectShopIndex(-1);
-      renderShopOverlay();
+      highlightShop();
     }
     if (code === "ArrowDown" || code === "KeyS") {
       e.preventDefault();
       selectShopIndex(+1);
-      renderShopOverlay();
+      highlightShop();
     }
     if (code === "Enter" || code === "Space") {
       e.preventDefault();
-      buy();
+      if (!e.repeat && acceptsInput()) buy();
     }
   }
 });
@@ -232,7 +243,7 @@ initUi({
     if (game.state === PLAYING && !paused) Resurrect();
   },
   onTogglePause: () => {
-    paused = !paused;
+    if (game.state === PLAYING) paused = !paused;
     return paused;
   },
   isPaused: () => paused,

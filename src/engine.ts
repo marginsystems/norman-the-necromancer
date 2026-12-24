@@ -125,9 +125,11 @@ export function write(text: string, x: number = textX, y: number = textY) {
 
 function resize() {
   let { width: w, height: h } = canvas;
-  let scale = Math.min((innerWidth - 12) / w, (innerHeight - 12) / h, 6);
-  canvas.style.width = Math.max(w, Math.floor(canvas.width * scale)) + "px";
-  canvas.style.height = Math.max(h, Math.floor(canvas.height * scale)) + "px";
+  // A phone is narrower than the stage: shrink it to fit, edge to edge, rather than cut off Norman's side.
+  let margin = innerWidth < 680 ? 0 : 12;
+  let scale = Math.min((innerWidth - margin) / w, (innerHeight - margin) / h, 6);
+  canvas.style.width = Math.floor(w * scale) + "px";
+  canvas.style.height = Math.floor(h * scale) + "px";
   ctx.imageSmoothingEnabled = false;
 }
 
@@ -187,6 +189,12 @@ export function tween(
     ease,
     elapsed: 0,
   });
+}
+
+/** Drops everything still in the air, so a run that ended leaves no sparks behind in the next one. */
+export function clearEffects() {
+  particleEmitters.length = 0;
+  tweens = [];
 }
 
 export type Range = [base: number, spread: number];

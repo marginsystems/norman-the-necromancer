@@ -54,6 +54,15 @@ function drawShop() {
   write("\n" + selected?.description + "\n");
 }
 
+/**
+ * The arcade's own button sits in the window's top left corner, 8 to 38 pixels down. When the stage reaches up there (a wide
+ * window, a phone on its side), health and casts start below it. The small player on a phone has no such button.
+ */
+function hudTop() {
+  let { top, height } = canvas.getBoundingClientRect();
+  return innerWidth < 480 ? 2 : Math.max(2, Math.ceil(((46 - top) * canvas.height) / height));
+}
+
 function drawHud() {
   if (game.dialogue.length) {
     write(game.dialogue[0], 75, 50);
@@ -61,23 +70,25 @@ function drawHud() {
 
   if (game.state === INTRO) return;
 
-  drawSprite(sprites.norman_icon, 2, 2);
+  let top = hudTop();
+  drawSprite(sprites.norman_icon, 2, top);
 
   for (let i = 0; i < game.player.maxHp; i++) {
     let sprite = i < game.player.hp ? sprites.health_orb : sprites.health_orb_empty;
-    drawSprite(sprite, 13 + i * 4, 2);
+    drawSprite(sprite, 13 + i * 4, top);
   }
 
   for (let i = 0; i < game.spell.maxCasts; i++) {
     let sprite = i < game.spell.casts ? sprites.cast_orb : sprites.cast_orb_empty;
-    drawSprite(sprite, 13 + i * 4, 8);
+    drawSprite(sprite, 13 + i * 4, top + 6);
   }
 
   let souls = game.souls | 0;
   if (souls) {
     let multiplier = game.getStreakMultiplier();
     let bonus = multiplier ? `(+${Math.round(multiplier * 100)}%)` : "";
-    write(`${ICON_SOULS}${souls} ${bonus}`, canvas.width / 2 - 24, 2);
+    let narrow = innerWidth < 680;
+    write(`${ICON_SOULS}${souls} ${bonus}`, narrow ? 13 : canvas.width / 2 - 24, narrow ? top + 13 : 2);
   }
 }
 

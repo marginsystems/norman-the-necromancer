@@ -1,0 +1,44 @@
+name: Open Web Arcade build
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      label:
+        description: The version's label on Open Web Arcade, such as v2.0.0
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build
+        run: |
+          yarn install --frozen-lockfile
+          yarn tsc
+          yarn vite build
+          cp LICENSE.md dist/LICENSE.txt
+          ls -laR dist
+      - name: Check against Open Web Arcade's rules
+        run: |
+          curl -fsSLO https://openwebarcade.com/cli/openwebarcade.mjs
+          node openwebarcade.mjs check dist
+          grep -q 'OWA' dist/index.js || { echo 'score call missing from the build'; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwebarcade-build
+          path: dist
+      # Only by hand, and only this step gets the key.
+      - name: Ship to Open Web Arcade
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        env:
+          OWA_RELEASE_KEY: ${{ secrets.OWA_RELEASE_KEY }}
+          LABEL: ${{ inputs.label }}
+        run: node openwebarcade.mjs ship dist --game norman-the-necromancer --label "$LABEL" --wait

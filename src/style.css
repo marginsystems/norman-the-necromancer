@@ -23,6 +23,13 @@
   --nm-muted: #b1a8be;
   --nm-gold: #e9c46a;
   --nm-crimson: #e0526c;
+  --nm-spring: cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --nm-spring: linear(0, 0.009, 0.035, 0.078, 0.135, 0.205, 0.284, 0.369, 0.456, 0.542, 0.625, 0.701, 0.77, 0.83, 0.881, 0.923, 0.956, 0.982, 1.001, 1.014, 1.021, 1.025, 1.025, 1.022, 1.018, 1.013, 1.008, 1.004, 1.001, 1, 1);
+  }
 }
 
 html, body {
@@ -57,37 +64,37 @@ html, body {
   align-items: center;
   justify-content: center;
   padding: 18px;
-  background: rgba(16, 13, 24, 0.72);
-  backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
+  background: rgba(16, 13, 24, 0.76);
+  transition: opacity 240ms ease;
 }
 
+.nm-card { transition: transform 460ms var(--nm-spring); }
+
+/* A layer that is put away fades and settles instead of vanishing. */
 .nm-backdrop[hidden] {
-  display: none;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s 180ms;
 }
+
+.nm-backdrop[hidden] .nm-card { transform: translateY(14px) scale(0.97); }
 
 .nm-card {
   width: min(560px, 100%);
   max-height: calc(100vh - 36px);
   overflow-y: auto;
   background: var(--nm-panel);
-  border: 1px solid rgba(100, 232, 154, 0.28);
-  border-top: 2px solid var(--nm-jade);
-  border-radius: 4px;
+  border-radius: 8px;
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
   padding: 24px 26px 20px;
   box-sizing: border-box;
+  touch-action: pan-y;
+  scrollbar-width: none;
 }
 
-.nm-card.is-crimson {
-  border-color: rgba(224, 82, 108, 0.36);
-  border-top-color: var(--nm-crimson);
-}
-
-.nm-card.is-gold {
-  border-color: rgba(233, 196, 106, 0.4);
-  border-top-color: var(--nm-gold);
-}
+.nm-card.is-narrow { width: auto; padding: 18px 24px; text-align: center; }
+.nm-card.is-narrow .nm-actions { justify-content: center; margin-top: 12px; }
 
 .nm-kicker {
   margin: 0 0 8px;
@@ -113,6 +120,11 @@ html, body {
 .nm-title span {
   color: var(--nm-jade);
 }
+
+.nm-title.is-small { margin: 0; font-size: 23px; }
+.nm-title.is-end { font-size: 30px; }
+
+.nm-lead.is-short { display: none; }
 
 .nm-lead {
   margin: 0 0 16px;
@@ -175,6 +187,8 @@ html, body {
   gap: 10px;
 }
 
+.nm-actions.is-end { justify-content: flex-end; }
+
 .nm-btn {
   appearance: none;
   display: inline-flex;
@@ -183,36 +197,37 @@ html, body {
   gap: 7px;
   height: 36px;
   padding: 0 15px;
-  background: #2b263b;
-  border: 1px solid rgba(235, 226, 206, 0.22);
-  border-radius: 3px;
+  background: #2f2a41;
+  border: 0;
+  border-radius: 5px;
   color: var(--nm-bone);
   font-family: "Plus Jakarta Sans", system-ui, sans-serif;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 100ms ease;
+  transition: background-color 140ms ease, color 140ms ease, transform 320ms var(--nm-spring);
 }
 
 .nm-btn:hover,
 .nm-btn:focus-visible {
-  background: #38324d;
-  border-color: rgba(235, 226, 206, 0.45);
+  background: #3d3655;
   outline: none;
 }
 
-.nm-btn:active { transform: translateY(1px); }
+.nm-btn:active { transform: scale(0.96); }
 
 .nm-btn.is-primary {
   background: var(--nm-jade);
-  border-color: var(--nm-jade-hi);
   color: #101d16;
   padding: 0 20px;
 }
 
-.nm-btn.is-primary:hover {
+.nm-btn.is-primary:hover,
+.nm-btn.is-primary:focus-visible {
   background: var(--nm-jade-hi);
 }
+
+.nm-i { display: none; width: 13px; height: 13px; fill: currentColor; }
 
 .nm-btn.sm {
   height: 28px;
@@ -222,10 +237,7 @@ html, body {
   font-weight: 600;
 }
 
-.nm-btn.is-muted {
-  border-color: rgba(224, 82, 108, 0.5);
-  color: #f39dac;
-}
+.nm-btn.is-muted { color: #f39dac; }
 
 .nm-credit {
   margin: 15px 0 0;
@@ -245,7 +257,14 @@ html, body {
   gap: 6px;
 }
 
-.nm-hud[hidden] { display: none; }
+.nm-hud, .nm-bottom-bar { transition: opacity 240ms ease; }
+
+.nm-hud[hidden], .nm-bottom-bar[hidden] {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0s 180ms;
+}
 
 .nm-chip {
   display: inline-flex;
@@ -253,9 +272,8 @@ html, body {
   gap: 6px;
   height: 28px;
   padding: 0 9px;
-  background: rgba(24, 22, 34, 0.9);
-  border: 1px solid var(--nm-line);
-  border-radius: 3px;
+  background: rgba(47, 42, 65, 0.9);
+  border-radius: 5px;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11.5px;
   color: #c5bcd4;
@@ -278,13 +296,18 @@ html, body {
   max-width: calc(100vw - 24px);
 }
 
-.nm-bottom-bar[hidden] { display: none; }
-
+/* Above the button, so that button stays where it is when the tip goes. */
 .nm-tip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 50%;
+  max-width: calc(100vw - 24px);
+  box-sizing: border-box;
+  translate: -50% 0;
+  transition: opacity 240ms ease;
   padding: 6px 12px;
   background: rgba(24, 22, 34, 0.88);
-  border: 1px solid rgba(100, 232, 154, 0.35);
-  border-radius: 3px;
+  border-radius: 5px;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 11.5px;
   color: #dfd8eb;
@@ -293,6 +316,8 @@ html, body {
   text-overflow: ellipsis;
 }
 
+.nm-tip[hidden] { display: block; opacity: 0; pointer-events: none; }
+
 .nm-res-btn {
   appearance: none;
   display: inline-flex;
@@ -300,26 +325,27 @@ html, body {
   gap: 7px;
   height: 32px;
   padding: 0 13px;
-  background: rgba(31, 28, 43, 0.94);
-  border: 1px solid rgba(235, 226, 206, 0.24);
-  border-radius: 3px;
+  background: rgba(47, 42, 65, 0.94);
+  border: 0;
+  border-radius: 5px;
   color: #a99fbb;
   font-family: "JetBrains Mono", ui-monospace, monospace;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  transition: background-color 200ms ease, color 200ms ease, transform 320ms var(--nm-spring);
 }
 
+.nm-res-btn:active { transform: scale(0.96); }
+
 .nm-res-btn.is-ready {
-  background: rgba(100, 232, 154, 0.18);
-  border-color: var(--nm-jade);
+  background: #24543c;
   color: var(--nm-jade-hi);
 }
 
 .nm-res-btn.is-ready:hover {
-  background: rgba(100, 232, 154, 0.3);
+  background: #2c6849;
 }
 
 /* Interactive Ritual Shop Grimoire */
@@ -357,21 +383,21 @@ html, body {
   gap: 14px;
   width: 100%;
   padding: 10px 13px;
-  background: #262235;
-  border: 1px solid rgba(235, 226, 206, 0.14);
-  border-left: 3px solid transparent;
-  border-radius: 3px;
+  background: #282338;
+  border: 0;
+  border-radius: 5px;
+  font: inherit;
   text-align: left;
   color: var(--nm-bone);
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  transition: background-color 160ms ease;
 }
+
+.nm-shop-item:focus-visible { outline: none; }
 
 .nm-shop-item:hover,
 .nm-shop-item.is-selected {
-  background: #312c45;
-  border-color: rgba(100, 232, 154, 0.45);
-  border-left-color: var(--nm-jade);
+  background: #3b3454;
 }
 
 .nm-shop-item.is-disabled {
@@ -379,11 +405,10 @@ html, body {
   cursor: not-allowed;
 }
 
-.nm-shop-item.is-continue {
-  background: rgba(100, 232, 154, 0.14);
-  border-color: rgba(100, 232, 154, 0.45);
-  border-left-color: var(--nm-jade);
-}
+.nm-shop-item.is-continue { background: #223f35; }
+
+.nm-shop-item.is-continue:hover,
+.nm-shop-item.is-continue.is-selected { background: #2a5444; }
 
 .nm-shop-name {
   display: block;
@@ -427,9 +452,8 @@ html, body {
   align-items: flex-start;
   gap: 12px;
   padding: 10px 12px;
-  background: #252134;
-  border-left: 3px solid var(--nm-jade);
-  border-radius: 2px;
+  background: #282338;
+  border-radius: 5px;
 }
 
 .nm-guide-row strong {
@@ -455,9 +479,8 @@ html, body {
 
 .nm-stat-cell {
   padding: 10px 12px;
-  background: #262235;
-  border: 1px solid var(--nm-line);
-  border-radius: 3px;
+  background: #282338;
+  border-radius: 5px;
 }
 
 .nm-stat-cell span {
@@ -480,8 +503,66 @@ html, body {
 .nm-stat-cell.is-jade strong { color: var(--nm-jade); }
 .nm-stat-cell.is-gold strong { color: var(--nm-gold); }
 
-@media (max-width: 680px) {
-  .nm-hud { top: 8px; right: 8px; gap: 4px; }
-  .nm-tip { display: none; }
-  .nm-card { padding: 18px 16px; }
+.nm-credit.is-hint { margin: 0; }
+
+/* A phone: the buttons over the game show icons only. */
+@media (max-width: 680px), (max-height: 420px) {
+  .nm-backdrop { padding: 8px; }
+  .nm-card { padding: 16px; max-height: calc(100vh - 16px); }
+  .nm-hud { top: 6px; right: 6px; gap: 4px; }
+  .nm-hud .nm-chip { height: 26px; padding: 0 8px; }
+  .nm-hud .nm-chip > span, .nm-hud .nm-t { display: none; }
+  .nm-hud .nm-btn.sm { height: 26px; min-width: 32px; padding: 0 8px; }
+  .nm-i { display: block; }
+  .nm-bottom-bar { bottom: 6px; }
+  .nm-tip { white-space: normal; width: max-content; text-align: center; }
+}
+
+/* The player inside the arcade's page is only 366 by 229 on a phone, and a phone on its side is not much higher. */
+@media (max-height: 420px) {
+  .nm-card { padding: 11px 13px; }
+  .nm-card.is-narrow { padding: 12px 18px; }
+  .nm-kicker, .nm-keys-bar, .nm-lead.is-long, .nm-credit.is-hint, .nm-chip.is-extra, .nm-tip { display: none; }
+  .nm-lead { margin-bottom: 10px; font-size: 12.5px; line-height: 1.4; }
+  .nm-lead.is-short { display: block; }
+  .nm-title { margin-bottom: 6px; font-size: 21px; letter-spacing: 0; }
+  .nm-title.is-small { font-size: 15px; }
+  .nm-title.is-end { font-size: 19px; }
+  .nm-btn { height: 32px; padding: 0 12px; font-size: 12.5px; }
+  .nm-btn.is-primary { padding: 0 15px; }
+  .nm-res-btn { height: 28px; font-size: 11px; }
+  .nm-actions { gap: 7px; }
+  .nm-stats-strip { gap: 4px 12px; margin-bottom: 9px; font-size: 10px; }
+  .nm-credit { margin-top: 9px; font-size: 9.5px; }
+
+  /* The shop: rituals two by two, and the way on always in reach. */
+  .nm-shop-head { align-items: center; padding-bottom: 7px; }
+  .nm-shop-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; width: 100%; }
+  .nm-shop-meta { flex: 1; justify-content: flex-end; gap: 4px; margin: 0; }
+  .nm-shop-meta .nm-chip { height: 20px; padding: 0 6px; gap: 4px; font-size: 9.5px; }
+  .nm-shop-list { grid-template-columns: 1fr 1fr; gap: 5px; margin: 7px 0 0; }
+  .nm-shop-item { display: grid; grid-template-columns: 1fr auto; gap: 1px 6px; padding: 5px 8px; align-content: center; }
+  .nm-shop-what { display: contents; }
+  .nm-shop-name { font-size: 12px; }
+  .nm-shop-desc { grid-area: 2 / 1 / 3 / 3; margin: 0; font-size: 10px; line-height: 1.2; }
+  .nm-shop-cost { grid-area: 1 / 2; font-size: 11px; }
+  .nm-unit { display: none; }
+  .nm-shop-item.is-continue { grid-column: 1 / -1; position: sticky; bottom: 0; padding: 8px 10px; }
+  .nm-shop-item.is-continue .nm-shop-desc { display: none; }
+
+  .nm-summary-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; margin: 8px 0 10px; }
+  .nm-stat-cell { padding: 6px 7px; }
+  .nm-stat-cell span { font-size: 8.5px; letter-spacing: 0; }
+  .nm-stat-cell strong { margin-top: 2px; font-size: 14px; }
+  .nm-card.is-crimson .nm-lead, .nm-card.is-gold .nm-lead { display: none; }
+
+  .nm-guide-list { gap: 5px; margin: 8px 0; }
+  .nm-guide-row { gap: 9px; padding: 6px 9px; }
+  .nm-guide-row strong { margin: 0; font-size: 12px; }
+  .nm-guide-row p { font-size: 11px; line-height: 1.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nm-card, .nm-btn, .nm-res-btn { transition: none; }
+  .nm-backdrop[hidden] .nm-card { transform: none; }
 }
