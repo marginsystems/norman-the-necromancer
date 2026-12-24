@@ -458,6 +458,12 @@ html, body {
   border-radius: 5px;
 }
 
+/* One width for all of them: the long text beside a key would squeeze it, and the word on it ran out of its box. */
+.nm-guide-row .nm-key {
+  flex: none;
+  width: 50px;
+}
+
 .nm-guide-row strong {
   display: block;
   font-size: 13.5px;
