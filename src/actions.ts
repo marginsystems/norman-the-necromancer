@@ -70,7 +70,8 @@ export function Cast() {
   castAnimationTimeout = window.setTimeout(() => player.sprite = sprites.norman_arms_down, 500);
 
   let power = spell.basePower;
-  let targetAngle = spell.targetAngle - (spell.shotsPerRound * spell.shotOffsetAngle / 2);
+  // Spread around the aim, so a single skull flies along the arc on screen and not 3 degrees below it.
+  let targetAngle = spell.targetAngle - ((spell.shotsPerRound - 1) * spell.shotOffsetAngle) / 2;
   let groupId = castGroupId++;
 
   for (let j = 0; j < spell.shotsPerRound; j++) {

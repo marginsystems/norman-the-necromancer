@@ -87,22 +87,25 @@ interface Synth {
 export const synths = {
   kick: {
     enter() {
-      _synths?.kick.enter();
+      _synths.kick?.enter();
     },
     exit() {
-      _synths?.kick.exit();
+      _synths.kick?.exit();
     },
   },
 };
 
-let _synths: {
+interface Voices {
   kick: Synth;
   ambientOrgan: Synth;
   bass: Synth;
   kingsOrgan1: Synth;
   kingsOrgan2: Synth;
   kingsBass: Synth;
-} | null = null;
+}
+
+const _synths: Partial<Voices> = {};
+let songStart = 0;
 
 function ensureCtx(): AudioContext | null {
   if (ctx) {
@@ -116,6 +119,7 @@ function ensureCtx(): AudioContext | null {
     masterGain = ctx.createGain();
     masterGain.gain.value = muted ? 0 : masterVol * 0.55;
     masterGain.connect(ctx.destination);
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
     return ctx;
   } catch (_) {
     return null;
@@ -129,9 +133,11 @@ function createReverb(ac: AudioContext, duration = 2.5, decay = 2) {
   const impulse = ac.createBuffer(2, length, rate);
   const left = impulse.getChannelData(0);
   const right = impulse.getChannelData(1);
+  let fade = 1;
   for (let i = 0; i < length; i++) {
-    left[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
-    right[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, decay);
+    if (i % 32 === 0) fade = Math.pow(1 - i / length, decay);
+    left[i] = (Math.random() * 2 - 1) * fade;
+    right[i] = (Math.random() * 2 - 1) * fade;
   }
   convolver.buffer = impulse;
   return convolver;
@@ -218,7 +224,8 @@ function makeLead(ac: AudioContext): Synth {
 }
 
 function sequence(ac: AudioContext, pattern: number[], retune: number, synth: Synth) {
-  let time = ac.currentTime + 0.05;
+  // On a whole second of the song, so a voice that joins later is in step with the others.
+  let time = songStart + Math.ceil(ac.currentTime + 0.05 - songStart);
   function loop() {
     const looper = ac.createOscillator();
     looper.start(time);
@@ -262,50 +269,63 @@ export function play() {
     return;
   }
   musicStarted = true;
+  songStart = ac.currentTime;
 
-  _synths = {
-    kick: makeKick(ac),
-    ambientOrgan: makeOrgan(ac, 4, 1.2),
-    bass: makeLead(ac),
-    kingsOrgan1: makeOrgan(ac, 2.2, 0.35),
-    kingsOrgan2: makeOrgan(ac, 2.5, 1),
-    kingsBass: makeOrgan(ac, 1.2, 1),
-  };
-
-  const kingsBass = [A4, W / 2, B4, W / 2, C4, W / 2, B4, W / 2];
-  sequence(ac, [A4, H, __, H], -36, _synths.kick);
-  sequence(ac, [A4, E, A3, E], -36, _synths.ambientOrgan);
-  sequence(ac, createBassline(), -24, _synths.bass);
-
-  const p1 = [A4, H, B4, H, C4, H, B4, H];
-  const p2 = [A4, H, B4, H, C4, H, D4, H];
-  const p = [p1, p1, p1, p2].flat();
-  sequence(ac, p, 0, _synths.kingsOrgan1);
-  sequence(ac, p, -12, _synths.kingsOrgan2);
-  sequence(ac, kingsBass, -36, _synths.kingsBass);
+  // Safari lets sound begin only inside the press itself, and the voices come after it.
+  const key = ac.createOscillator();
+  key.start();
+  key.stop(ac.currentTime + 0.1);
 
   syncMasterGain(1.5);
-  useLevelSynths();
+  setTimeout(useLevelSynths, 300);
+}
+
+/**
+ * Makes the voices up to a level that are not there yet. One with the echo of a whole hall takes a tenth of a second, and far
+ * longer on a slow phone, and all of them inside the press on Play held the title screen still. So the first is made once the
+ * title has faded, and the others in the shop before their level, where nothing moves.
+ */
+function makeVoices(level: number) {
+  if (!ctx || !musicStarted) return;
+  const v = _synths;
+
+  if (!v.ambientOrgan) sequence(ctx, [A4, E, A3, E], -36, (v.ambientOrgan = makeOrgan(ctx, 4, 1.2)));
+  if (level >= 1 && !v.bass) sequence(ctx, createBassline(), -24, (v.bass = makeLead(ctx)));
+  if (level >= 2 && !v.kick) sequence(ctx, [A4, H, __, H], -36, (v.kick = makeKick(ctx)));
+
+  // The king's three come one by one in the last shops, and begin together.
+  if (level >= 7 && !v.kingsOrgan1) v.kingsOrgan1 = makeOrgan(ctx, 2.2, 0.35);
+  if (level >= 8 && !v.kingsOrgan2) v.kingsOrgan2 = makeOrgan(ctx, 2.5, 1);
+  if (level >= 9 && !v.kingsBass) {
+    v.kingsBass = makeOrgan(ctx, 1.2, 1);
+    const p1 = [A4, H, B4, H, C4, H, B4, H];
+    const p2 = [A4, H, B4, H, C4, H, D4, H];
+    const p = [p1, p1, p1, p2].flat();
+    sequence(ctx, p, 0, v.kingsOrgan1!);
+    sequence(ctx, p, -12, v.kingsOrgan2!);
+    sequence(ctx, [A4, W / 2, B4, W / 2, C4, W / 2, B4, W / 2], -36, v.kingsBass);
+  }
 }
 
 export function useShopSynths() {
-  if (!_synths) return;
-  _synths.kick.exit();
+  _synths.kick?.exit();
+  const next = game.level + 1;
+  setTimeout(() => makeVoices(next), 700);
 }
 
 export function useLevelSynths() {
-  if (!_synths) return;
+  makeVoices(game.level);
   const normal = [_synths.kick, _synths.bass];
   const boss = [_synths.kingsBass, _synths.kingsOrgan1, _synths.kingsOrgan2];
-  if (game.level === 0) _synths.ambientOrgan.start();
-  if (game.level === 1) _synths.bass.start();
-  if (game.level === 2) _synths.kick.start();
+  if (game.level === 0) _synths.ambientOrgan?.start();
+  if (game.level === 1) _synths.bass?.start();
+  if (game.level === 2) _synths.kick?.start();
   if (game.level >= 9) {
-    for (const s of normal) s.exit();
-    for (const s of boss) s.start();
+    for (const s of normal) s?.exit();
+    for (const s of boss) s?.start();
   } else {
-    for (const s of boss) if (s.started) s.exit();
-    for (const s of normal) if (s.started) s.enter();
+    for (const s of boss) if (s?.started) s.exit();
+    for (const s of normal) if (s?.started) s.enter();
   }
 }
 

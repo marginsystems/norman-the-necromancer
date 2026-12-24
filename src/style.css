@@ -47,6 +47,7 @@ html, body {
   touch-action: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #c {
@@ -136,7 +137,7 @@ html, body {
 .nm-keys-bar {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 14px;
+  gap: 8px 12px;
   padding: 11px 0;
   margin-bottom: 16px;
   border-top: 1px solid var(--nm-line);
@@ -155,8 +156,9 @@ html, body {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 24px;
-  height: 22px;
+  box-sizing: border-box;
+  min-width: 25px;
+  height: 25px;
   padding: 0 6px;
   background: #2a253a;
   border: 1px solid rgba(235, 226, 206, 0.25);
@@ -505,6 +507,14 @@ html, body {
 
 .nm-credit.is-hint { margin: 0; }
 
+/* The stage is twice as wide as it is high, so a phone held upright shows it small. */
+.nm-credit.is-turn { display: none; color: #c5bcd4; }
+
+@media (orientation: portrait) and (max-width: 680px) {
+  .nm-credit.is-turn { display: block; }
+  .nm-credit.is-turn + .nm-credit { margin-top: 8px; }
+}
+
 /* A phone: the buttons over the game show icons only. */
 @media (max-width: 680px), (max-height: 420px) {
   .nm-backdrop { padding: 8px; }
@@ -522,7 +532,7 @@ html, body {
 @media (max-height: 420px) {
   .nm-card { padding: 11px 13px; }
   .nm-card.is-narrow { padding: 12px 18px; }
-  .nm-kicker, .nm-keys-bar, .nm-lead.is-long, .nm-credit.is-hint, .nm-chip.is-extra, .nm-tip { display: none; }
+  .nm-kicker, .nm-keys-bar, .nm-lead.is-long, .nm-credit.is-hint, .nm-chip.is-extra, .nm-tip, .nm-tip[hidden] { display: none; }
   .nm-lead { margin-bottom: 10px; font-size: 12.5px; line-height: 1.4; }
   .nm-lead.is-short { display: block; }
   .nm-title { margin-bottom: 6px; font-size: 21px; letter-spacing: 0; }

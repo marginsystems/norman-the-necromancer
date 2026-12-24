@@ -261,7 +261,7 @@ export function renderShopOverlay() {
       `</div>` +
     `</div>` +
     `<div class="nm-shop-list">${itemsHtml}</div>` +
-    (TOUCH ? "" : `<p class="nm-credit is-hint">Click any ritual to purchase, or use ↑ / ↓ and Enter · Select Continue to start Wave ${nextWave}</p>`);
+    (TOUCH ? "" : `<p class="nm-credit is-hint">Click a ritual to buy it, or use ↑ / ↓ and Enter</p>`);
 
   // What is left moves up into the place of a ritual that was bought.
   shopCardEl.querySelectorAll<HTMLElement>("[data-ritual]").forEach((el) => {
@@ -419,6 +419,7 @@ export function initUi(callbacks: NormanCallbacks) {
         `<button type="button" class="nm-btn" id="nm-btn-guide">How to Play</button>` +
         `<button type="button" class="nm-btn" id="nm-btn-title-mute">Sound: on</button>` +
       `</div>` +
+      (TOUCH ? `<p class="nm-credit is-turn">Turn your phone sideways for a bigger stage</p>` : "") +
       `<p class="nm-credit">Original game by Dan Prince, public domain · Open Web Arcade edition</p>` +
     `</div>`;
   document.body.appendChild(titleLayer);

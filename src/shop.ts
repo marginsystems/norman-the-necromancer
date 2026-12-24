@@ -58,14 +58,14 @@ export function restockShop() {
   let exp = Math.pow(game.level + 1, 2);
   let items: (ShopItem | false)[] = [
     game.player.hp < game.player.maxHp &&
-      ShopItem(10 * game.level, "Heal", `Heal 1*`, () => Damage(game.player, -1)),
+      ShopItem(10 * game.level, "Heal", "Heal 1 HP", () => Damage(game.player, -1)),
 
-    ShopItem(10 * exp, "Renew", `+1* max hp`, () => {
+    ShopItem(10 * exp, "Renew", "+1 max HP", () => {
       game.player.maxHp++;
       game.player.hp++;
     }),
 
-    ShopItem(10 * exp, "Recharge", "+1\x7F max casts", () => game.spell.maxCasts++),
+    ShopItem(10 * exp, "Recharge", "+1 max casts", () => game.spell.maxCasts++),
 
     ...createRitualItems(),
     ShopItem(0, "Continue", "Begin the next level", () => exitShop()),
